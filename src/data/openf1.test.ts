@@ -7,6 +7,8 @@ import { buildFixtureSnapshot, buildFixtureSnapshotWithTimed, fixtureTimedResult
 import {
   carryForwardTimedResults,
   codesMissingHeadshot,
+  isSettledWithoutResult,
+  NO_RESULT_SETTLE_MS,
   latestWithHeadshot,
   matchOpenF1Session,
   mergeOpenF1Drivers,
@@ -144,6 +146,29 @@ describe('carryForwardTimedResults —— OpenF1 失效時沿用上一份 sideca
   it('沒有上一份時原樣回傳', () => {
     const next = { '1:fp1': [] };
     expect(carryForwardTimedResults(next, null)).toBe(next);
+  });
+});
+
+describe('isSettledWithoutResult —— 結束已久仍 404 的場次定案為無計時成績', () => {
+  const end = Date.parse('2026-11-20T01:30:00Z');
+
+  it('404 且結束逾 3 天：定案', () => {
+    expect(isSettledWithoutResult('url -> HTTP 404', end, end + NO_RESULT_SETTLE_MS)).toBe(true);
+  });
+
+  it('404 但剛結束：OpenF1 可能還沒補上，不定案', () => {
+    expect(isSettledWithoutResult('url -> HTTP 404', end, end + 6 * 60 * 60_000)).toBe(false);
+  });
+
+  it('401、429、5xx 是暫時性錯誤，再久也不定案', () => {
+    for (const status of [401, 429, 500, 503]) {
+      expect(isSettledWithoutResult(`url -> HTTP ${status}`, end, end + 30 * NO_RESULT_SETTLE_MS)).toBe(false);
+    }
+  });
+
+  it('定案的空表也算「上一份已有」，carry-forward 後仍保留', () => {
+    const merged = carryForwardTimedResults({}, { '21:fp1': [] });
+    expect(merged['21:fp1']).toEqual([]);
   });
 });
 

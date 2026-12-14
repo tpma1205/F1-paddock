@@ -275,6 +275,21 @@ export const indexDriverNumbers = (
 };
 
 /**
+ * OpenF1 通常在場次結束後幾小時內補上名次表。結束超過這段時間仍是 404，
+ * 就是該場次**本來就沒有名次表**（例如 2026 拉斯維加斯 FP1：濕地，全場沒有
+ * 一位車手跑出計時圈）。
+ */
+export const NO_RESULT_SETTLE_MS = 3 * 24 * 60 * 60_000;
+
+/**
+ * session_result 回 404 的場次是否該定案為「無計時成績」。定案後 sidecar 存空陣列：
+ * 空陣列也算「上一份已有」，往後不再重抓；畫面據此顯示「沒有計時成績」而非「還沒抓到」。
+ * 只認 404 —— 401（直播封鎖）、429、5xx 是暫時性的，不能據此定案。
+ */
+export const isSettledWithoutResult = (errorMessage: string, sessionEndMs: number, nowMs: number): boolean =>
+  errorMessage.endsWith('HTTP 404') && nowMs - sessionEndMs >= NO_RESULT_SETTLE_MS;
+
+/**
  * OpenF1 在直播期間封鎖所有請求（見 fetch 腳本的 carryForwardOpenF1），這時
  * 新抓的名次表會缺場次。已結束場次的名次表不會再變，上一份 sidecar 有的
  * 直接補上；新抓到的優先。

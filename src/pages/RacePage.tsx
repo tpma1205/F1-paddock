@@ -113,6 +113,7 @@ export const RacePage = ({
               weekend={weekend}
               timed={timed === null ? null : toTimedResultViews(timed[timedKey(weekend.round, session.kind)] ?? [], viewModel)}
               timedLoaded={timed !== null}
+              timedSettledEmpty={timed?.[timedKey(weekend.round, session.kind)]?.length === 0}
             />
           )}
         />
@@ -137,9 +138,12 @@ interface SessionResultProps {
   /** 該場次的 sidecar 名次表（已解析）；sidecar 還在載入時為 null。 */
   timed: TimedResultView[] | null;
   timedLoaded: boolean;
+  /** sidecar 把該場次定案為空表：場次本來就沒有名次表（例如濕地無人跑出計時圈）。 */
+  timedSettledEmpty: boolean;
 }
 
 const NOT_YET = <p className="hero__note">結果還沒抓到。網站每天自動更新，場次剛結束時可按頁尾的「立即更新」。</p>;
+const NO_TIMES = <p className="hero__note">本場次沒有計時成績（例如濕地或中斷，沒有車手跑出計時圈）。</p>;
 
 /** 暫定結果的標示：來源是 OpenF1 名次、尚未被正式結果取代。 */
 const PROVISIONAL_NOTE = (
@@ -149,7 +153,7 @@ const PROVISIONAL_NOTE = (
 );
 
 /** 一個已結束場次的 Result —— 依場次種類選對的表。 */
-const SessionResult = ({ session, weekend, timed, timedLoaded }: SessionResultProps): JSX.Element => {
+const SessionResult = ({ session, weekend, timed, timedLoaded, timedSettledEmpty }: SessionResultProps): JSX.Element => {
   switch (session.kind) {
     case 'race':
     case 'sprint': {
@@ -217,7 +221,7 @@ const SessionResult = ({ session, weekend, timed, timedLoaded }: SessionResultPr
     case 'fp3':
     case 'sprintQualifying': {
       if (!timedLoaded) return <p className="hero__note" aria-busy="true">載入中…</p>;
-      if (!timed || timed.length === 0) return NOT_YET;
+      if (!timed || timed.length === 0) return timedSettledEmpty ? NO_TIMES : NOT_YET;
       return (
         <>
           <h2 className="section-title">

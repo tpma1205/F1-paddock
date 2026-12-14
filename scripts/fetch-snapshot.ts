@@ -25,6 +25,7 @@ import {
 import {
   TIMED_KINDS,
   carryForwardTimedResults,
+  isSettledWithoutResult,
   matchOpenF1Session,
   mergeOpenF1Drivers,
   codesMissingHeadshot,
@@ -275,6 +276,12 @@ const getOpenF1Sessions = async (
         await sleep(OPENF1_PAUSE_MS);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
+        if (isSettledWithoutResult(message, endOf(session), nowMs)) {
+          // 結束已久仍 404 = 該場次本來就沒有名次表；記成空表定案，往後不再重抓
+          results[key] = [];
+          console.log(`  OpenF1 第 ${weekend.round} 站 ${session.kind} 沒有名次表（結束已逾 3 天），記為無計時成績。`);
+          continue;
+        }
         // 404 = OpenF1 尚無該場次資料，不是故障；其他錯誤（401 直播封鎖）也只記一筆
         console.warn(`⚠ OpenF1 第 ${weekend.round} 站 ${session.kind} 結果抓取失敗（${message}）`);
       }
@@ -368,7 +375,8 @@ const main = async (): Promise<void> => {
     await fetchUpcomingSeason(snapshot.season);
     const coloured = snapshot.teamStandings.filter((s) => s.team.colour !== null).length;
     const withResults = snapshot.weekends.filter((w) => w.results !== null).length;
-    const timedSessions = Object.keys(timedResults).length;
+    // 空表是「定案為無計時成績」的場次（isSettledWithoutResult），不算有結果
+    const timedSessions = Object.values(timedResults).filter((rows) => rows.length > 0).length;
     console.log(
       `✓ ${snapshot.season} 球季：${snapshot.weekends.length} 站、已完成第 ${snapshot.completedRound ?? 0} 站、${withResults} 站有賽果、${timedSessions} 個練習賽／衝刺排位有結果、${coloured}/${snapshot.teamStandings.length} 隊有代表色`,
     );
