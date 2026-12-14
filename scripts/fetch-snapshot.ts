@@ -87,8 +87,16 @@ const pathForSeason = (season: string, dir = OUTPUT_DIR): string => {
   return target;
 };
 
+/*
+ * 必須自帶 User-Agent：Jolpica 自 2026-11 起對 Node fetch 預設的 UA（"node"）回 403，
+ * 而抓取失敗會靜默沿用舊快照，部署照樣綠燈，資料卻停在 repo 裡 commit 的那一份。
+ */
+const USER_AGENT = 'f1-paddock (+https://github.com/tpma1205/F1-paddock)';
+
 const getJson = async <T>(url: string): Promise<T> => {
-  const response = await fetch(url, { headers: { accept: 'application/json' } });
+  const response = await fetch(url, {
+    headers: { accept: 'application/json', 'user-agent': USER_AGENT },
+  });
   if (!response.ok) throw new Error(`${url} -> HTTP ${response.status}`);
   return (await response.json()) as T;
 };
