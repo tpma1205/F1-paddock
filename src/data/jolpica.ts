@@ -326,13 +326,71 @@ const groupByRound = <Key extends string, Row, Out extends { position: number }>
 export const markUnknownGrids = (rows: RaceResult[]): RaceResult[] =>
   rows.length > 0 && rows.every((r) => !r.grid) ? rows.map((r) => ({ ...r, grid: null })) : rows;
 
-const groupRaceResults = <Key extends string>(
+/**
+ * Jolpica alpha API `/core/session-entries/` 的一筆，只列用得到的欄位。
+ *
+ * 相容 Ergast 的 `/results/` 自 Jolpica 起就不再用 grid 0 表示維修道起跑，而是把
+ * 這些車手排在正規格位之後（22 台車可能是 20–23），單看數字與最後一排無法分辨；
+ * 明確的旗標只有這個端點有。見 Jolpica 的 docs/ergast_differences.md。
+ */
+export interface RawSessionEntry {
+  is_pit_lane_start?: boolean;
+  session: { type: string };
+  round: { number: number | null };
+  driver: { abbreviation?: string | null };
+}
+
+/** 維修道起跑名單，鍵為 `pitLaneKey`。 */
+export type PitLaneStarts = ReadonlySet<string>;
+
+const pitLaneKey = (session: 'race' | 'sprint', round: number, driverId: string): string =>
+  `${session}:${round}:${driverId}`;
+
+const PIT_LANE_SESSIONS: Readonly<Record<string, 'race' | 'sprint'>> = { R: 'race', SR: 'sprint' };
+
+/** 由旗標建名單。alpha API 的車手 ID 與 Ergast 的不同，以縮寫對應。 */
+export const pitLaneStartsFromEntries = (
+  entries: ReadonlyArray<RawSessionEntry>,
+  driverStandings: RawDriverStandingsResponse,
+): PitLaneStarts => {
+  const codeToDriverId = new Map(
+    (driverStandings.MRData.StandingsTable.StandingsLists[0]?.DriverStandings ?? []).flatMap((s) =>
+      s.Driver.code ? [[s.Driver.code, s.Driver.driverId] as const] : [],
+    ),
+  );
+  return new Set(
+    entries.flatMap((entry) => {
+      const session = PIT_LANE_SESSIONS[entry.session.type];
+      const driverId = codeToDriverId.get(entry.driver.abbreviation ?? '');
+      if (!entry.is_pit_lane_start || !session || !driverId || entry.round.number === null) return [];
+      return [pitLaneKey(session, entry.round.number, driverId)];
+    }),
+  );
+};
+
+/** 由上一份快照還原名單 —— 旗標抓取失敗時沿用。 */
+export const pitLaneStartsFromSnapshot = (previous: Snapshot): PitLaneStarts => {
+  const keys = (session: 'race' | 'sprint', round: number, rows: RaceResult[] | null): string[] =>
+    (rows ?? []).filter((r) => r.grid === 0).map((r) => pitLaneKey(session, round, r.driverId));
+  return new Set(
+    previous.weekends.flatMap((w) => [...keys('race', w.round, w.results), ...keys('sprint', w.round, w.sprintResults)]),
+  );
+};
+
+const groupRaceResults = <Key extends 'Results' | 'SprintResults'>(
   pages: ReadonlyArray<RawPagedResponse<Key, RawResult>> | undefined,
   key: Key,
+  pitLaneStarts: PitLaneStarts = new Set(),
 ): ReadonlyMap<number, RaceResult[]> | null => {
   const byRound = groupByRound(pages, key, toRaceResult);
   if (!byRound) return null;
-  return new Map([...byRound].map(([round, rows]) => [round, markUnknownGrids(rows)]));
+  const session = key === 'Results' ? 'race' : 'sprint';
+  return new Map(
+    [...byRound].map(([round, rows]) => [
+      round,
+      markUnknownGrids(rows).map((r) => (pitLaneStarts.has(pitLaneKey(session, round, r.driverId)) ? { ...r, grid: 0 } : r)),
+    ]),
+  );
 };
 
 interface PerRound {
@@ -542,6 +600,8 @@ export interface NormaliseInput {
   qualifying?: ReadonlyArray<RawQualifyingResponse>;
   /** 練習賽／衝刺排位的名次表 sidecar（見 normaliseTimedResults）；可省略，屆時 Session.leader 皆為 null。 */
   timedResults?: TimedResults;
+  /** 維修道起跑名單；可省略，屆時一律顯示 Jolpica 給的格位數字。 */
+  pitLaneStarts?: PitLaneStarts;
   /** 各車手的出道球季；可省略，屆時 debutSeason 皆為 null。 */
   debuts?: Debuts;
   fetchedAt: string;
@@ -561,6 +621,7 @@ export const normaliseSeason = ({
   results,
   sprints,
   qualifying,
+  pitLaneStarts,
   timedResults,
   debuts = {},
   fetchedAt,
@@ -572,8 +633,8 @@ export const normaliseSeason = ({
   const openF1 = indexOpenF1Drivers(openF1Drivers);
   const colours = deriveTeamColours(rawDrivers, openF1);
   const perRound: PerRound = {
-    results: groupRaceResults(results, 'Results'),
-    sprints: groupRaceResults(sprints, 'SprintResults'),
+    results: groupRaceResults(results, 'Results', pitLaneStarts),
+    sprints: groupRaceResults(sprints, 'SprintResults', pitLaneStarts),
     qualifying: groupByRound(qualifying, 'QualifyingResults', toQualifyingResult),
   };
   const podiums = tallyPodiums(perRound.results);

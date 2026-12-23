@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildFixtureSnapshot } from './__fixtures__/buildFixtureSnapshot.ts';
+import { buildFixtureSnapshot, fixtureInput } from './__fixtures__/buildFixtureSnapshot.ts';
 import type { RaceResult } from '../domain/types.ts';
 import {
   markUnknownGrids,
   normaliseSeason,
+  pitLaneStartsFromEntries,
+  pitLaneStartsFromSnapshot,
   type RawDriverStandingsResponse,
   type RawRacesResponse,
   type RawTeamStandingsResponse,
@@ -419,5 +421,48 @@ describe('markUnknownGrids —— 賽後 Jolpica 還沒補起跑位置', () => {
 
   it('沒有賽果時原樣回傳', () => {
     expect(markUnknownGrids([])).toEqual([]);
+  });
+});
+
+describe('維修道起跑 —— Jolpica 把它排在正規格位之後，只能靠旗標辨認', () => {
+  const entry = (type: string, round: number, abbreviation: string, isPitLaneStart: boolean) => ({
+    is_pit_lane_start: isPitLaneStart,
+    session: { type },
+    round: { number: round },
+    driver: { abbreviation },
+  });
+  const input = fixtureInput();
+  const gridOf = (snapshot: ReturnType<typeof normaliseSeason>, round: number, driverId: string) =>
+    snapshot.weekends.find((w) => w.round === round)?.results?.find((r) => r.driverId === driverId)?.grid;
+
+  // 2026 義大利站：Alonso（格位 21）與 Lawson（22）從維修道起跑，數字都沒超過車數
+  const pitLaneStarts = pitLaneStartsFromEntries(
+    [entry('R', 13, 'ALO', true), entry('R', 13, 'LAW', true), entry('R', 13, 'BOT', false), entry('SR', 11, 'ALO', true)],
+    input.driverStandings,
+  );
+  const snapshot = normaliseSeason({ ...input, pitLaneStarts });
+
+  it('有旗標的車手記為 0（維修道），其他人的格位不動', () => {
+    const before = buildFixtureSnapshot();
+    expect(gridOf(before, 13, 'alonso')).toBeGreaterThan(0);
+    expect(gridOf(snapshot, 13, 'alonso')).toBe(0);
+    expect(gridOf(snapshot, 13, 'lawson')).toBe(0);
+    expect(gridOf(snapshot, 13, 'bottas')).toBe(gridOf(before, 13, 'bottas'));
+  });
+
+  it('只套用到該站該場次：同一位車手的其他站不受影響', () => {
+    expect(gridOf(snapshot, 12, 'alonso')).toBe(gridOf(buildFixtureSnapshot(), 12, 'alonso'));
+  });
+
+  it('衝刺賽與正賽分開認定', () => {
+    const only = pitLaneStartsFromEntries([entry('SR', 2, 'ALB', true)], input.driverStandings);
+    const china = normaliseSeason({ ...input, pitLaneStarts: only }).weekends.find((w) => w.round === 2);
+    expect(china?.sprintResults?.find((r) => r.driverId === 'albon')?.grid).toBe(0);
+    expect(china?.results?.find((r) => r.driverId === 'albon')?.grid).not.toBe(0);
+  });
+
+  it('可由上一份快照還原，供旗標抓取失敗時沿用', () => {
+    const carried = normaliseSeason({ ...input, pitLaneStarts: pitLaneStartsFromSnapshot(snapshot) });
+    expect(carried).toEqual(snapshot);
   });
 });

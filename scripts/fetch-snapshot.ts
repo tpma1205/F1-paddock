@@ -13,12 +13,16 @@ import { fileURLToPath } from 'node:url';
 import {
   normaliseSeason,
   normaliseTimedResults,
+  pitLaneStartsFromEntries,
+  pitLaneStartsFromSnapshot,
   type Debuts,
   type OpenF1SessionsInput,
+  type PitLaneStarts,
   type RawDriverStandingsResponse,
   type RawQualifyingResponse,
   type RawRacesResponse,
   type RawResultsResponse,
+  type RawSessionEntry,
   type RawSprintResponse,
   type RawTeamStandingsResponse,
 } from '../src/data/jolpica.ts';
@@ -39,6 +43,7 @@ import { timedKey, type Snapshot, type TimedResults } from '../src/domain/types.
 
 const API = 'https://api.jolpi.ca/ergast/f1';
 const BASE = `${API}/current`;
+const SESSION_ENTRIES = 'https://api.jolpi.ca/f1/alpha/core/session-entries/';
 const OPENF1 = 'https://api.openf1.org/v1';
 const OPENF1_DRIVERS = `${OPENF1}/drivers?session_key=latest`;
 
@@ -331,6 +336,37 @@ const getDebuts = async (
   return debuts;
 };
 
+/**
+ * 本季的維修道起跑名單（一季約 7 頁）。
+ *
+ * 只有 Jolpica 的 alpha API 有這個旗標。alpha 隨時可能改版，所以失敗只沿用上一份
+ * 快照的名單，不影響其餘資料產出。
+ */
+const getPitLaneStarts = async (
+  season: string,
+  driverStandings: RawDriverStandingsResponse,
+  previous: Snapshot | null,
+): Promise<PitLaneStarts> => {
+  try {
+    const entries: RawSessionEntry[] = [];
+    for (let page = 1, totalPages = 1; page <= totalPages; page += 1) {
+      const response = await getJson<{ metadata: { total_pages: number }; data: RawSessionEntry[] }>(
+        `${SESSION_ENTRIES}?year=${encodeURIComponent(season)}&session_type=R&session_type=SR&page=${page}`,
+      );
+      entries.push(...response.data);
+      totalPages = response.metadata.total_pages;
+      await sleep(JOLPICA_PAUSE_MS);
+    }
+    const starts = pitLaneStartsFromEntries(entries, driverStandings);
+    console.log(`  Jolpica：${starts.size} 筆維修道起跑`);
+    return starts;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`⚠ 維修道起跑旗標抓取失敗（${message}），沿用上一份快照的名單。`);
+    return previous?.season === season ? pitLaneStartsFromSnapshot(previous) : new Set();
+  }
+};
+
 const main = async (): Promise<void> => {
   try {
     // 循序而非平行 —— Jolpica 是免費且由志工維護的服務，抓取應保持節制。
@@ -356,8 +392,10 @@ const main = async (): Promise<void> => {
     const sprints = await getAllPages<RawSprintResponse>('sprint');
     const qualifying = await getAllPages<RawQualifyingResponse>('qualifying');
 
+    const pitLaneStarts = await getPitLaneStarts(races.MRData.RaceTable.season, driverStandings, previous);
+
     const fetchedAt = new Date().toISOString();
-    const jolpicaInput = { races, driverStandings, teamStandings, openF1Drivers, results, sprints, qualifying, debuts, fetchedAt };
+    const jolpicaInput = { races, driverStandings, teamStandings, openF1Drivers, results, sprints, qualifying, pitLaneStarts, debuts, fetchedAt };
 
     // 先用 Jolpica 建出賽程，才知道要向 OpenF1 要哪些場次；再帶著 sidecar 的摘要建一次
     const provisional = normaliseSeason(jolpicaInput);
