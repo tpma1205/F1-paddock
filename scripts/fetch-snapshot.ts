@@ -55,6 +55,8 @@ const OPENF1_DRIVERS = `${OPENF1}/drivers?session_key=latest`;
 const OPENF1_PAUSE_MS = 2100;
 /** Jolpica 的節制：每秒約 3 次以內。 */
 const JOLPICA_PAUSE_MS = 350;
+/** 被限流而回應沒帶 Retry-After 時的等候秒數。 */
+const JOLPICA_RETRY_AFTER_S = 15;
 const OPENF1_RETRY_AFTER_MS = 30_000;
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -105,6 +107,24 @@ const getJson = async <T>(url: string): Promise<T> => {
   });
   if (!response.ok) throw new Error(`${url} -> HTTP ${response.status}`);
   return (await response.json()) as T;
+};
+
+/**
+ * 被 Jolpica 限流（429）時，依 Retry-After 等候再試，最多三次重試。
+ *
+ * GitHub runner 與別人共用 IP，額度可能早被用掉，只靠請求間隔擋不住（2026-12-23 部署
+ * 實測第 4 頁就 429）。等候上限一分鐘，免得伺服器給的長等候卡住整個部署。
+ */
+const getJolpicaJson = async <T>(url: string): Promise<T> => {
+  for (let retriesLeft = 3; ; retriesLeft -= 1) {
+    const response = await fetch(url, {
+      headers: { accept: 'application/json', 'user-agent': USER_AGENT },
+    });
+    if (response.ok) return (await response.json()) as T;
+    if (response.status !== 429 || retriesLeft === 0) throw new Error(`${url} -> HTTP ${response.status}`);
+    const seconds = Number(response.headers.get('retry-after')) || JOLPICA_RETRY_AFTER_S;
+    await sleep(Math.min(seconds, 60) * 1000);
+  }
 };
 
 /** 依 Jolpica 的 limit=100 分頁規則抓完整季。 */
@@ -350,7 +370,7 @@ const getPitLaneStarts = async (
   try {
     const entries: RawSessionEntry[] = [];
     for (let page = 1, totalPages = 1; page <= totalPages; page += 1) {
-      const response = await getJson<{ metadata: { total_pages: number }; data: RawSessionEntry[] }>(
+      const response = await getJolpicaJson<{ metadata: { total_pages: number }; data: RawSessionEntry[] }>(
         `${SESSION_ENTRIES}?year=${encodeURIComponent(season)}&session_type=R&session_type=SR&page=${page}`,
       );
       entries.push(...response.data);
