@@ -1,7 +1,7 @@
 {
   "season": "2026",
   "completedRound": 23,
-  "fetchedAt": "2026-12-14T15:09:05.688Z",
+  "fetchedAt": "2026-12-23T05:57:08.074Z",
   "weekends": [
     {
       "round": 1,
@@ -3651,7 +3651,7 @@
           "points": 0,
           "status": "Finished",
           "laps": 78,
-          "grid": 16,
+          "grid": 23,
           "time": "+42.748",
           "fastestLap": false,
           "driverId": "bortoleto",
@@ -5316,7 +5316,7 @@
           "points": 0,
           "status": "Lapped",
           "laps": 51,
-          "grid": 21,
+          "grid": 23,
           "time": "+4.980",
           "fastestLap": false,
           "driverId": "alonso",
@@ -12412,7 +12412,7 @@
           "points": 0,
           "status": "Finished",
           "laps": 50,
-          "grid": 7,
+          "grid": 23,
           "time": "+36.588",
           "fastestLap": true,
           "driverId": "lawson",
