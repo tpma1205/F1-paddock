@@ -1,6 +1,6 @@
 # F1 Paddock
 
-整合 F1 賽程、積分、車隊、車手與賽道的中英對照資訊站。黑色主視覺、滾動特效、時間自動換算成你的時區、資料每週自動更新、跨年自動換季。
+整合 F1 賽程、積分、車隊、車手與賽道的中英對照資訊站。黑色主視覺、時間自動換算成你的時區、資料每天自動更新、跨年自動換季。
 
 **網站：<https://tpma1205.github.io/F1-paddock/>**
 
@@ -13,7 +13,7 @@ npm run dev       # http://localhost:5173/F1-paddock/
 ```
 
 ```bash
-npm test              # 289 個測試，不打網路
+npm test              # 全部測試，不打網路
 npm run typecheck     # tsc --noEmit
 npm run build         # 型別檢查 → vite build → 為每個路由產生實體 HTML
 npm run preview       # 用靜態伺服器檢視 dist/
@@ -25,13 +25,16 @@ npm run preview       # 用靜態伺服器檢視 dist/
 
 | 時機 | 行為 |
 |---|---|
-| **每天一次**（台北時間 11:17 前後） | 自動抓取 → 建置 → 部署 |
+| **每天一次**（排定台北時間 11:17） | 自動抓取 → 建置 → 部署 |
+| **比賽週末每 3 小時一次**（UTC 週五～週一） | 同上 |
 | **推 code 到 `main`** | 同上 |
 | **手動** | GitHub → Actions → Deploy → **Run workflow** |
 
-排程不訂整點：實測 `0 2 * * *` 會被 GitHub 的排程佇列延遲五小時。
+排程不訂整點：實測 `0 2 * * *` 會被 GitHub 的排程佇列延遲五小時。避開整點仍可能晚幾個小時才執行。
 
-抓取失敗時沿用既有快照繼續建置，第三方服務的故障不會讓部署紅字。OpenF1 在直播期間會封鎖所有未認證請求，這時沿用上一份快照的代表色與照片。
+場次剛結束、還沒等到排程時，可在網頁頁尾按「立即更新」，直接向 API 補抓缺少的結果；只存在當下的瀏覽器分頁，不寫回 repo（見 [ADR-0005](docs/adr/0005-runtime-result-refresh.md)）。
+
+抓取失敗時沿用既有快照繼續建置，第三方服務的故障不會讓部署紅字，所以**綠燈不代表資料是新的**，要看網頁頁尾的「資料更新於」。新資料缺中文譯名時，網站照常部署，但 workflow 會紅字提醒補上。OpenF1 在直播期間會封鎖所有未認證請求，這時沿用上一份快照的代表色與照片。
 
 抓到的資料**不會** commit 回 repo；只有「一季結束的最終狀態」與「新公布的下一季賽程」會被封存 commit 一次（見 [ADR-0004](docs/adr/0004-auto-rolling-season-with-archive.md)）。
 
@@ -39,8 +42,8 @@ npm run preview       # 用靜態伺服器檢視 dist/
 
 | 來源 | 內容 | 授權 |
 |---|---|---|
-| [Jolpica-F1](https://api.jolpi.ca/) | 賽程、積分、賽果、排位、衝刺賽 | 免金鑰，志工營運 |
-| [OpenF1](https://openf1.org/) | 車隊代表色、車手照片網址 | 免金鑰（直播期間需認證） |
+| [Jolpica-F1](https://api.jolpi.ca/) | 賽程、積分、賽果、排位、衝刺賽、維修道起跑標記（alpha API） | 免金鑰，志工營運 |
+| [OpenF1](https://openf1.org/) | 練習賽與衝刺排位結果、車隊代表色、車手照片網址 | 免金鑰（直播期間需認證） |
 | [f1-circuits](https://github.com/bacinger/f1-circuits) | 賽道外框 GeoJSON | MIT，已 vendor 進 `src/data/circuits/` |
 | F1 官方 CDN、flagcdn | 車隊 logo、車手照片、國旗 | 熱連結，不進 repo，皆有 onError 降級 |
 
@@ -59,7 +62,7 @@ npm run preview       # 用靜態伺服器檢視 dist/
 
 - [`CONTEXT.md`](CONTEXT.md) — 語彙表（Race Weekend、Session、Round、Canonical／Localised Name…）
 - [`docs/spec/0001-f1-paddock.md`](docs/spec/0001-f1-paddock.md) — 規格書
-- [`docs/adr/`](docs/adr/) — 架構決策：資料策略、GitHub Pages 路由、圖片政策、換季封存
+- [`docs/adr/`](docs/adr/) — 架構決策：資料策略、GitHub Pages 路由、圖片政策、換季封存、立即更新
 
 ## 架構速覽
 
