@@ -107,7 +107,8 @@ export interface RaceResult {
   status: string;
   laps: number;
   /**
-   * 起跑位置；0 是 Jolpica 表示「維修道起跑」的寫法。null 表示還不知道 ——
+   * 起跑位置；0 是本專案表示「維修道起跑」的寫法（Jolpica 改以獨立旗標標示，
+   * 見 pitLaneStartsFromEntries）。null 表示還不知道 ——
    * Jolpica 賽後先上名次、晚幾小時才補起跑位置，這段期間整場的 grid 全是 0
    * 或空值（2026 巴西站曾因此全員顯示為維修道起跑），見 markUnknownGrids。
    */
