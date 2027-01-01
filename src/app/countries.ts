@@ -34,6 +34,7 @@ const ISO_CODE: Record<string, string> = {
   Spain: 'es',
   Switzerland: 'ch',
   Thailand: 'th',
+  Turkey: 'tr',
   UAE: 'ae',
   UK: 'gb',
   USA: 'us',

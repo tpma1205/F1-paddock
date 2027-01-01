@@ -97,6 +97,10 @@ export const CIRCUIT_NAMES: Record<string, LocalisedName> = {
   vegas: name('拉斯維加斯大道街道賽道'),
   losail: name('盧賽爾國際賽道'),
   yas_marina: name('亞斯碼頭賽道'),
+  bahrain: name('巴林國際賽道'),
+  jeddah: name('吉達濱海賽道'),
+  portimao: name('阿爾加維國際賽道'),
+  istanbul: name('伊斯坦堡公園賽道'),
 };
 
 /**
@@ -130,6 +134,10 @@ export const RACE_WEEKEND_NAMES: Record<string, LocalisedName> = {
   'Las Vegas Grand Prix': name('拉斯維加斯大獎賽'),
   'Qatar Grand Prix': name('卡達大獎賽'),
   'Abu Dhabi Grand Prix': name('阿布達比大獎賽'),
+  'Bahrain Grand Prix': name('巴林大獎賽'),
+  'Saudi Arabian Grand Prix': name('沙烏地阿拉伯大獎賽'),
+  'Portuguese Grand Prix': name('葡萄牙大獎賽'),
+  'Turkish Grand Prix': name('土耳其大獎賽'),
 };
 
 const lookup =

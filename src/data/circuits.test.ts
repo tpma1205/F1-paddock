@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { bundledSnapshots } from './snapshot.ts';
 import { circuitOutlineFor } from './circuits.ts';
-import { circuitInfoFor } from './circuitInfo.ts';
+import { CIRCUIT_INFO, circuitInfoFor } from './circuitInfo.ts';
+import { localisedCircuit } from './localisation.ts';
 import { projectOutline } from '../domain/trackGeometry.ts';
 
-const circuitIds = [...new Set(bundledSnapshots.flatMap((s) => s.weekends).map((w) => w.circuit.id))];
+// 另認手工資料表：新賽道要趕在賽程公布前補好，這時還沒有任何快照提到它。
+const circuitIds = [
+  ...new Set([...bundledSnapshots.flatMap((s) => s.weekends).map((w) => w.circuit.id), ...Object.keys(CIRCUIT_INFO)]),
+];
 
 describe('賽道資料涵蓋率 —— 每條賽道都要有外框與手工資料', () => {
   it('每條賽道都有 vendor 進來的外框', () => {
@@ -14,6 +18,11 @@ describe('賽道資料涵蓋率 —— 每條賽道都要有外框與手工資�
 
   it('每條賽道都有彎道數與圈數', () => {
     const missing = circuitIds.filter((id) => circuitInfoFor(id) === null);
+    expect(missing).toEqual([]);
+  });
+
+  it('每條賽道都有中文名', () => {
+    const missing = circuitIds.filter((id) => localisedCircuit(id) === null);
     expect(missing).toEqual([]);
   });
 
@@ -39,6 +48,11 @@ describe('賽道資料涵蓋率 —— 每條賽道都要有外框與手工資�
     const madring = circuitOutlineFor('madring');
     expect(madring?.lengthMetres).toBe(5474);
     expect(madring?.altitudeMetres).toBe(646);
+  });
+
+  it('更正來源標錯的海拔 —— 重新下載外框後仍要是對的', () => {
+    expect(circuitOutlineFor('bahrain')?.altitudeMetres).toBe(16); // 來源寫成 -16
+    expect(circuitOutlineFor('portimao')?.altitudeMetres).toBe(110); // 來源寫成 44
   });
 
   it('查無資料時回傳 null 而非拋錯', () => {
