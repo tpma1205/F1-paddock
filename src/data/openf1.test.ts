@@ -7,11 +7,12 @@ import { buildFixtureSnapshot, buildFixtureSnapshotWithTimed, fixtureTimedResult
 import {
   carryForwardTimedResults,
   codesMissingHeadshot,
+  isSettled,
   isSettledWithoutResult,
-  NO_RESULT_SETTLE_MS,
   latestWithHeadshot,
   matchOpenF1Session,
   mergeOpenF1Drivers,
+  RESULT_SETTLE_MS,
   toTimedResults,
   TIMED_KINDS,
 } from './openf1.ts';
@@ -149,11 +150,20 @@ describe('carryForwardTimedResults —— OpenF1 失效時沿用上一份 sideca
   });
 });
 
+describe('isSettled —— 名次表多久之後不再重抓', () => {
+  const end = Date.parse('2026-11-20T01:30:00Z');
+
+  it('結束三天內就算已經有結果也要重抓，才接得到賽後判罰的更正', () => {
+    expect(isSettled(end, end + RESULT_SETTLE_MS - 1)).toBe(false);
+    expect(isSettled(end, end + RESULT_SETTLE_MS)).toBe(true);
+  });
+});
+
 describe('isSettledWithoutResult —— 結束已久仍 404 的場次定案為無計時成績', () => {
   const end = Date.parse('2026-11-20T01:30:00Z');
 
   it('404 且結束逾 3 天：定案', () => {
-    expect(isSettledWithoutResult('url -> HTTP 404', end, end + NO_RESULT_SETTLE_MS)).toBe(true);
+    expect(isSettledWithoutResult('url -> HTTP 404', end, end + RESULT_SETTLE_MS)).toBe(true);
   });
 
   it('404 但剛結束：OpenF1 可能還沒補上，不定案', () => {
@@ -162,7 +172,7 @@ describe('isSettledWithoutResult —— 結束已久仍 404 的場次定案為�
 
   it('401、429、5xx 是暫時性錯誤，再久也不定案', () => {
     for (const status of [401, 429, 500, 503]) {
-      expect(isSettledWithoutResult(`url -> HTTP ${status}`, end, end + 30 * NO_RESULT_SETTLE_MS)).toBe(false);
+      expect(isSettledWithoutResult(`url -> HTTP ${status}`, end, end + 30 * RESULT_SETTLE_MS)).toBe(false);
     }
   });
 

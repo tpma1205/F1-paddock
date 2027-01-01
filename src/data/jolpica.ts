@@ -251,6 +251,42 @@ const deriveTeamColours = (
   return colours;
 };
 
+/**
+ * 由上一份快照還原出「等價於 OpenF1 回應」的車手清單，供 OpenF1 抓不到時沿用。
+ *
+ * OpenF1 在**直播期間會封鎖所有未認證請求，連歷史資料也擋**（實測 401："Live F1
+ * session in progress. Global API access (including past sessions) is restricted to
+ * authenticated users until the session ends."）。顏色與照片一週內幾乎不會變，沿用
+ * 遠好過清空；形狀與 OpenF1 原始回應一致，normalise 不需知道差別。
+ *
+ * 名單與所屬車隊取自**這次**的積分榜：照片跟著車手，代表色跟著車隊。上一份可能是
+ * 上一季的，若照車手帶色，轉隊的人會把舊東家的顏色帶到新車隊。
+ */
+export const openF1DriversFromSnapshot = (
+  previous: Snapshot,
+  driverStandings: RawDriverStandingsResponse,
+): RawOpenF1Driver[] => {
+  const headshots = new Map(previous.driverStandings.map((s) => [s.driver.id, s.driver.headshotUrl]));
+  const colours = new Map(previous.teamStandings.map((s) => [s.team.id, s.team.colour]));
+
+  return (driverStandings.MRData.StandingsTable.StandingsLists[0]?.DriverStandings ?? []).flatMap(
+    ({ Driver, Constructors }) => {
+      if (!Driver.code) return [];
+      const team = Constructors.at(-1);
+      return [
+        {
+          driver_number: Number(Driver.permanentNumber ?? 0),
+          name_acronym: Driver.code,
+          full_name: `${Driver.givenName} ${Driver.familyName}`,
+          team_name: team?.name ?? '',
+          team_colour: (team && colours.get(team.constructorId)?.replace(/^#/, '')) ?? null,
+          headshot_url: headshots.get(Driver.driverId) ?? null,
+        },
+      ];
+    },
+  );
+};
+
 /** driverId → 出道球季（見 DriverRef.debutSeason）。 */
 export type Debuts = Readonly<Record<string, string | null>>;
 

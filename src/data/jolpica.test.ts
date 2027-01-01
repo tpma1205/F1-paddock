@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { buildFixtureSnapshot, fixtureInput } from './__fixtures__/buildFixtureSnapshot.ts';
-import type { RaceResult } from '../domain/types.ts';
+import type { RaceResult, Snapshot } from '../domain/types.ts';
 import {
   fetchCurrentRaces,
   markUnknownGrids,
   normaliseSeason,
+  openF1DriversFromSnapshot,
   pitLaneStartsFromEntries,
   pitLaneStartsFromSnapshot,
   type RawDriverStandingsResponse,
@@ -465,6 +466,49 @@ describe('維修道起跑 —— Jolpica 把它排在正規格位之後，只能
   it('可由上一份快照還原，供旗標抓取失敗時沿用', () => {
     const carried = normaliseSeason({ ...input, pitLaneStarts: pitLaneStartsFromSnapshot(snapshot) });
     expect(carried).toEqual(snapshot);
+  });
+});
+
+describe('openF1DriversFromSnapshot —— OpenF1 被直播封鎖時，沿用上一份快照的代表色與照片', () => {
+  const previous = buildFixtureSnapshot();
+  const rebuild = (driverStandings: RawDriverStandingsResponse) =>
+    normaliseSeason({
+      ...fixtureInput(),
+      driverStandings,
+      openF1Drivers: openF1DriversFromSnapshot(previous, driverStandings),
+    });
+  const standingOf = (snapshot: Snapshot, driverId: string) =>
+    snapshot.driverStandings.find((s) => s.driver.id === driverId)!;
+
+  it('積分榜沒有異動時，代表色與照片全部還原', () => {
+    const rebuilt = rebuild(fixtureInput().driverStandings);
+    expect(rebuilt.driverStandings).toEqual(previous.driverStandings);
+    expect(rebuilt.teamStandings).toEqual(previous.teamStandings);
+  });
+
+  it('車手換隊後，照片跟著車手、代表色跟著車隊 —— 不會把舊東家的顏色帶到新車隊', () => {
+    // 上一份可能是上一季的：新球季首站剛結束、第一次有積分榜時就碰上直播封鎖
+    const swapped = structuredClone(fixtureInput().driverStandings);
+    const rows = swapped.MRData.StandingsTable.StandingsLists[0]!.DriverStandings;
+    const row = (id: string) => rows.find((r) => r.Driver.driverId === id)!;
+    [row('hamilton').Constructors, row('alonso').Constructors] = [row('alonso').Constructors, row('hamilton').Constructors];
+
+    const rebuilt = rebuild(swapped);
+    expect(standingOf(rebuilt, 'hamilton').teams.map((t) => t.id)).toEqual(['aston_martin']); // 確認真的換了
+    expect(standingOf(rebuilt, 'hamilton').driver.headshotUrl).toBe(standingOf(previous, 'hamilton').driver.headshotUrl);
+    expect(rebuilt.teamStandings).toEqual(previous.teamStandings);
+  });
+
+  it('上一份沒有的車手與車隊留空，不猜', () => {
+    const changed = structuredClone(fixtureInput().driverStandings);
+    const rows = changed.MRData.StandingsTable.StandingsLists[0]!.DriverStandings;
+    const row = rows.find((r) => r.Driver.driverId === 'hamilton')!;
+    row.Driver = { ...row.Driver, driverId: 'rookie', code: 'ROO' };
+    row.Constructors = [{ ...row.Constructors[0]!, constructorId: 'new_team' }];
+
+    const rookie = standingOf(rebuild(changed), 'rookie');
+    expect(rookie.driver.headshotUrl).toBeNull();
+    expect(rookie.teams[0]?.colour).toBeNull();
   });
 });
 

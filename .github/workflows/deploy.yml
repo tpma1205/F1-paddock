@@ -10,8 +10,10 @@
 #   使用者仍可在頁面頁尾按「立即更新」（docs/adr/0005）。
 # - workflow_dispatch：隨時手動更新
 #
-# 三條規則（docs/adr/0001、0004）：
+# 四條規則（docs/adr/0001、0004）：
 # - 抓取失敗沿用既有快照繼續建置，第三方服務的故障不該讓部署紅字
+# - 「既有快照」是上一次部署的輸出，以 Actions 快取接續。每次 run 都從 repo 重新
+#   checkout，不接續的話只剩封存的版本 —— 賽季中那份只有賽程，一沿用就退回開季前
 # - 抓到的資料不 commit 回 repo；只有「一季結束的最終狀態」與「新公布的下一季」
 #   會被封存 commit 一次（scripts/archive-snapshots.ts 決定），而且要先通過下一條的
 #   第二段測試
@@ -58,6 +60,17 @@ jobs:
       - name: 測試（既有快照）
         run: npm test
 
+      # 接續上一次部署的輸出，抓取失敗時才有東西可沿用。放在上一步之後：第一段測試只看
+      # repo，快取裡有什麼都擋不了部署；快取不見了也只是退回 repo 的版本。
+      # key 帶 repo 快照的雜湊：封存或人工更正之後舊快取自動作廢，不會蓋掉 repo 的版本。
+      - name: 取回上一次部署的資料
+        id: last-output
+        uses: actions/cache/restore@v5
+        with:
+          path: src/data/snapshots
+          key: snapshots-${{ hashFiles('src/data/snapshots/**') }}-${{ github.run_id }}
+          restore-keys: snapshots-${{ hashFiles('src/data/snapshots/**') }}-
+
       # 抓取腳本本身就會在失敗時沿用既有快照並以 0 退出，這裡不需要 continue-on-error。
       - name: 抓取最新資料
         run: npm run fetch
@@ -67,6 +80,14 @@ jobs:
         id: data-check
         continue-on-error: true
         run: npm test
+
+      # 同下一步的封存，只留通過檢查的資料：有問題的一旦留下，會跟著之後每一次部署。
+      - name: 保留這次的資料，供下一次部署沿用
+        if: steps.data-check.outcome == 'success'
+        uses: actions/cache/save@v5
+        with:
+          path: src/data/snapshots
+          key: ${{ steps.last-output.outputs.cache-primary-key }}
 
       # 只封存通過上面檢查的資料。commit 進 repo 的快照會變成下一次 run 開頭那段測試的對象，
       # 封存了過不了的資料，之後每次部署都會死在第一步、再也走不到抓取，不會自己好
