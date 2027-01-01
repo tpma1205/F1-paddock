@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bundledSnapshot } from '../data/snapshot.ts';
+import { bundledSnapshots } from '../data/snapshot.ts';
 import { flagUrl, isoCodeFor } from './countries.ts';
 
 describe('國家對照', () => {
@@ -20,8 +20,9 @@ describe('國家對照', () => {
     expect(flagUrl('Japan', 40)).toBe('https://flagcdn.com/w40/jp.png');
   });
 
-  it('涵蓋當前球季賽曆上的每一個國家', () => {
-    const missing = bundledSnapshot.weekends
+  it('涵蓋賽曆上的每一個國家', () => {
+    const missing = bundledSnapshots
+      .flatMap((s) => s.weekends)
       .map((weekend) => weekend.circuit.country)
       .filter((country) => isoCodeFor(country) === null);
 

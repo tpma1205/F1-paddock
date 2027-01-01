@@ -36,7 +36,7 @@ npm run preview       # 用靜態伺服器檢視 dist/
 
 抓取失敗時沿用既有快照繼續建置，第三方服務的故障不會讓部署紅字，所以**綠燈不代表資料是新的**，要看網頁頁尾的「資料更新於」。新資料缺中文譯名時，網站照常部署，但 workflow 會紅字提醒補上。OpenF1 在直播期間會封鎖所有未認證請求，這時沿用上一份快照的代表色與照片。
 
-抓到的資料**不會** commit 回 repo；只有「一季結束的最終狀態」與「新公布的下一季賽程」會被封存 commit 一次（見 [ADR-0004](docs/adr/0004-auto-rolling-season-with-archive.md)）。
+抓到的資料**不會** commit 回 repo；只有「一季結束的最終狀態」與「新公布的下一季賽程」會在通過檢查後封存 commit 一次（見 [ADR-0004](docs/adr/0004-auto-rolling-season-with-archive.md)）。
 
 ### 資料來源
 

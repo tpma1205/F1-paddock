@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { bundledSnapshot } from '../data/snapshot.ts';
+import { bundledSnapshots } from '../data/snapshot.ts';
 import { isoCodeFor } from './countries.ts';
 import { localisedNationality, nationalityCountries } from './nationalities.ts';
 
 describe('國籍對照表', () => {
-  it('涵蓋本季全部車手的國籍 —— 缺一個就失敗', () => {
-    const missing = bundledSnapshot.driverStandings
+  it('涵蓋全部車手的國籍 —— 缺一個就失敗', () => {
+    const missing = bundledSnapshots
+      .flatMap((s) => s.driverStandings)
       .map((s) => s.driver.nationality)
       // 空字串是 Jolpica 尚未建檔國籍（上游缺資料），不是對照表漏了；畫面不顯示國籍即可。
       .filter((n) => n !== '' && localisedNationality(n) === null);

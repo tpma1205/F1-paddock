@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bundledSnapshot } from '../data/snapshot.ts';
+import { bundledSnapshots } from '../data/snapshot.ts';
 import { teamLogoUrl, wordmarkText } from './teamAssets.ts';
 
 describe('teamLogoUrl', () => {
@@ -15,11 +15,10 @@ describe('teamLogoUrl', () => {
     expect(teamLogoUrl('cadillac')).toBeNull();
   });
 
-  it('本季除了 Audi 與 Cadillac 之外，每支車隊都有 logo', () => {
-    const withoutLogo = bundledSnapshot.teamStandings
-      .map((s) => s.team.id)
-      .filter((id) => teamLogoUrl(id) === null)
-      .sort();
+  it('除了 Audi 與 Cadillac 之外，每支車隊都有 logo', () => {
+    // 看所有球季，不能只看最新一季 —— 下一季剛公布時只有賽程，沒有車隊
+    const teamIds = new Set(bundledSnapshots.flatMap((s) => s.teamStandings).map((s) => s.team.id));
+    const withoutLogo = [...teamIds].filter((id) => teamLogoUrl(id) === null).sort();
 
     expect(withoutLogo).toEqual(['audi', 'cadillac']);
   });

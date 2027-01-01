@@ -481,6 +481,30 @@ const assertValidSeason = (season: string): string => {
   return season;
 };
 
+/**
+ * 現在該用哪一季，以及它的賽程。
+ *
+ * Jolpica 的 `/current/` 只看日曆：UTC 元旦一到就指向新的一年，不管賽程建檔了沒。還沒
+ * 建檔時回的是**合法的 200 加 0 站**，不是錯誤，所以要主動檢查 —— 照單全收會寫出一份
+ * 空球季，整站的賽程與賽道頁跟著消失（2027-01-01 實際發生）。這時改用前一季。
+ *
+ * 連前一季都沒有賽程就是來源異常，丟出錯誤讓抓取端沿用既有快照。
+ */
+export const fetchCurrentRaces = async (
+  fetchRaces: (season: string) => Promise<RawRacesResponse>,
+): Promise<{ season: string; races: RawRacesResponse }> => {
+  const current = await fetchRaces('current');
+  const season = assertValidSeason(current.MRData.RaceTable.season);
+  if (current.MRData.RaceTable.Races.length > 0) return { season, races: current };
+
+  const previousSeason = String(Number(season) - 1);
+  const previous = await fetchRaces(previousSeason);
+  if (previous.MRData.RaceTable.Races.length === 0) {
+    throw new Error(`Jolpica 的 ${season} 與 ${previousSeason} 球季都沒有賽程`);
+  }
+  return { season: previousSeason, races: previous };
+};
+
 export interface OpenF1SessionsInput {
   sessions: ReadonlyArray<RawOpenF1Session>;
   /** 各場次的名次表，以 session_key 為鍵；沒抓到的場次不放。 */
@@ -610,8 +634,8 @@ export interface NormaliseInput {
 /**
  * 把三份原始回應正規化為一份 Snapshot。
  *
- * **球季來自回應本身，絕不寫死年份** —— 抓取端使用 `/current/`，
- * 跨年時它會自行指向新球季（見 docs/adr/0004）。
+ * **球季來自回應本身，絕不寫死年份** —— 抓取端由 `/current/` 決定球季
+ * （fetchCurrentRaces），跨年時自行換季（見 docs/adr/0004）。
  */
 export const normaliseSeason = ({
   races,
