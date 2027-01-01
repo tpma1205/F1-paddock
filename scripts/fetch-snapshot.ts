@@ -3,7 +3,8 @@
  *
  * 兩條規則（見 docs/adr/0001 與 docs/adr/0004）：
  *
- * 1. **一律使用 `/current/`，絕不寫死年份** —— 跨年時它自行指向新球季。
+ * 1. **球季由 `/current/` 決定，絕不寫死年份** —— 跨年時它自行指向新球季；新球季還沒有
+ *    賽程時退回前一季（fetchCurrentRaces）。
  * 2. **抓取失敗時沿用既有 Snapshot** —— Jolpica 由志工營運，暫時失效是可預期的，
  *    不該讓第三方服務的故障變成部署失敗。
  */
@@ -11,6 +12,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  fetchCurrentRaces,
   normaliseSeason,
   normaliseTimedResults,
   pitLaneStartsFromEntries,
@@ -42,7 +44,6 @@ import { endOf } from '../src/domain/season.ts';
 import { timedKey, type Snapshot, type TimedResults } from '../src/domain/types.ts';
 
 const API = 'https://api.jolpi.ca/ergast/f1';
-const BASE = `${API}/current`;
 const SESSION_ENTRIES = 'https://api.jolpi.ca/f1/alpha/core/session-entries/';
 const OPENF1 = 'https://api.openf1.org/v1';
 const OPENF1_DRIVERS = `${OPENF1}/drivers?session_key=latest`;
@@ -73,8 +74,8 @@ const getOpenF1Json = async <T>(url: string): Promise<T> => {
 
 /**
  * 快照以 season 為索引鍵存放（`snapshots/<season>.json`，見 docs/adr/0004）。
- * 跨年時 `/current/` 指向新球季，本腳本便寫進一份新檔案，
- * 舊的一份原地留存即成封存 —— 不需要搬移或改寫任何資料。
+ * 新球季的賽程公布後，本腳本便寫進一份新檔案，舊的一份原地留存即成封存
+ * —— 不需要搬移或改寫任何資料。
  */
 const OUTPUT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data', 'snapshots');
 /** 練習賽／衝刺排位名次表的 sidecar，與核心快照同名、放在 timed/ 底下。 */
@@ -129,11 +130,12 @@ const getJolpicaJson = async <T>(url: string): Promise<T> => {
 
 /** 依 Jolpica 的 limit=100 分頁規則抓完整季。 */
 const getAllPages = async <T extends { MRData: { total: string } }>(
+  season: string,
   resource: string,
 ): Promise<T[]> => {
   const pages: T[] = [];
   for (let offset = 0; ; offset += 100) {
-    const page = await getJson<T>(`${BASE}/${resource}/?format=json&limit=100&offset=${offset}`);
+    const page = await getJson<T>(`${API}/${season}/${resource}/?format=json&limit=100&offset=${offset}`);
     pages.push(page);
     if (offset + 100 >= Number(page.MRData.total)) break;
   }
@@ -390,12 +392,15 @@ const getPitLaneStarts = async (
 const main = async (): Promise<void> => {
   try {
     // 循序而非平行 —— Jolpica 是免費且由志工維護的服務，抓取應保持節制。
-    const races = await getJson<RawRacesResponse>(`${BASE}/races/?format=json&limit=30`);
+    // 後面的請求都指名這一季，不再用 `/current/` —— 跨年後它可能指向還沒有資料的新球季。
+    const { season, races } = await fetchCurrentRaces((year) =>
+      getJson<RawRacesResponse>(`${API}/${year}/races/?format=json&limit=30`),
+    );
     const driverStandings = await getJson<RawDriverStandingsResponse>(
-      `${BASE}/driverstandings/?format=json&limit=30`,
+      `${API}/${season}/driverstandings/?format=json&limit=30`,
     );
     const teamStandings = await getJson<RawTeamStandingsResponse>(
-      `${BASE}/constructorstandings/?format=json&limit=30`,
+      `${API}/${season}/constructorstandings/?format=json&limit=30`,
     );
     const previous = loadExistingSnapshot();
     const seasonCodes = (driverStandings.MRData.StandingsTable.StandingsLists[0]?.DriverStandings ?? []).map(
@@ -408,11 +413,11 @@ const main = async (): Promise<void> => {
     // 22 筆，13 站約 3 頁 —— 仍遠好過逐站抓。同一站可能跨頁，由 normalise 依
     // round 合併。積分走勢由正賽 + 衝刺賽積分推導（實測與積分榜 23/23 吻合），
     // 不需再抓逐站積分榜。
-    const results = await getAllPages<RawResultsResponse>('results');
-    const sprints = await getAllPages<RawSprintResponse>('sprint');
-    const qualifying = await getAllPages<RawQualifyingResponse>('qualifying');
+    const results = await getAllPages<RawResultsResponse>(season, 'results');
+    const sprints = await getAllPages<RawSprintResponse>(season, 'sprint');
+    const qualifying = await getAllPages<RawQualifyingResponse>(season, 'qualifying');
 
-    const pitLaneStarts = await getPitLaneStarts(races.MRData.RaceTable.season, driverStandings, previous);
+    const pitLaneStarts = await getPitLaneStarts(season, driverStandings, previous);
 
     const fetchedAt = new Date().toISOString();
     const jolpicaInput = { races, driverStandings, teamStandings, openF1Drivers, results, sprints, qualifying, pitLaneStarts, debuts, fetchedAt };

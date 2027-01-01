@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { bundledSnapshot } from './snapshot.ts';
+import { bundledSnapshots } from './snapshot.ts';
 import { CIRCUIT_PROFILES, DRIVER_PROFILES, TEAM_PROFILES } from './profiles.ts';
 import { DRIVER_NAMES, TEAM_NAMES } from './localisation.ts';
 
-const teamIds = new Set(bundledSnapshot.teamStandings.map((s) => s.team.id));
-const driverIds = new Set(bundledSnapshot.driverStandings.map((s) => s.driver.id));
-const circuitIds = new Set(bundledSnapshot.weekends.map((w) => w.circuit.id));
+// 看所有球季，不能只看最新一季：下一季剛公布時只有賽程，沒有車隊與車手；
+// 換季後離開賽曆的賽道也還在舊球季裡，它們的簡介不算打錯。
+const teamIds = new Set(bundledSnapshots.flatMap((s) => s.teamStandings).map((s) => s.team.id));
+const driverIds = new Set(bundledSnapshots.flatMap((s) => s.driverStandings).map((s) => s.driver.id));
+const circuitIds = new Set(bundledSnapshots.flatMap((s) => s.weekends).map((w) => w.circuit.id));
 
 /** 缺 Profile 只警告：換季時新車手不該擋住部署。 */
 const warnMissing = (kind: string, ids: Set<string>, table: Record<string, unknown>): void => {
@@ -14,7 +16,7 @@ const warnMissing = (kind: string, ids: Set<string>, table: Record<string, unkno
 };
 
 describe('Profile 資料表', () => {
-  it('每個鍵都對到本季存在的實體 —— 打錯 ID 立刻失敗', () => {
+  it('每個鍵都對到實際存在的實體 —— 打錯 ID 立刻失敗', () => {
     expect(Object.keys(TEAM_PROFILES).filter((id) => !teamIds.has(id))).toEqual([]);
     // 車手另認譯名表：repo 內的快照可能比線上資料舊，季中新登場的代打車手只在
     // 新抓的資料裡；譯名表是人工維護的車手名冊，鍵打錯一樣會被抓到。
@@ -22,7 +24,7 @@ describe('Profile 資料表', () => {
     expect(Object.keys(CIRCUIT_PROFILES).filter((id) => !circuitIds.has(id))).toEqual([]);
   });
 
-  it('本季實體缺 Profile 時列出清單（警告，不失敗）', () => {
+  it('缺 Profile 的實體列出清單（警告，不失敗）', () => {
     warnMissing('車隊', teamIds, TEAM_PROFILES);
     warnMissing('車手', driverIds, DRIVER_PROFILES);
     warnMissing('賽道', circuitIds, CIRCUIT_PROFILES);

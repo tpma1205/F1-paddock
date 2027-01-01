@@ -37,9 +37,6 @@ if (bundledSnapshots.length === 0) {
   throw new Error('找不到任何快照 —— 請先執行 `npm run fetch`。');
 }
 
-/** 最新一季 —— 供對照表與資產的涵蓋率測試使用；畫面一律用 bundledSnapshots。 */
-export const bundledSnapshot: Snapshot = bundledSnapshots[0]!;
-
 /**
  * 練習賽／衝刺排位名次表的 sidecar（`snapshots/timed/<season>.json`）——
  * **延遲載入**，只有單站頁會要。glob 不加 eager 就是各自一個 chunk。

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bundledSnapshot } from './snapshot.ts';
+import { bundledSnapshots } from './snapshot.ts';
 import {
   DRIVER_NAMES,
   RACE_WEEKEND_NAMES,
@@ -10,9 +10,10 @@ import {
 } from './localisation.ts';
 
 describe('中英對照表', () => {
-  describe('涵蓋率 —— 本季每一個實體都要有中文名', () => {
+  describe('涵蓋率 —— 每一個實體都要有中文名', () => {
     it('涵蓋全部車隊', () => {
-      const missing = bundledSnapshot.teamStandings
+      const missing = bundledSnapshots
+        .flatMap((s) => s.teamStandings)
         .map((standing) => standing.team)
         .filter((team) => localisedTeam(team.id) === null)
         .map((team) => `${team.id} (${team.name})`);
@@ -21,7 +22,8 @@ describe('中英對照表', () => {
     });
 
     it('涵蓋全部車手', () => {
-      const missing = bundledSnapshot.driverStandings
+      const missing = bundledSnapshots
+        .flatMap((s) => s.driverStandings)
         .map((standing) => standing.driver)
         .filter((driver) => localisedDriver(driver.id) === null)
         .map((driver) => `${driver.id} (${driver.familyName})`);
@@ -30,7 +32,8 @@ describe('中英對照表', () => {
     });
 
     it('涵蓋全部賽道', () => {
-      const missing = bundledSnapshot.weekends
+      const missing = bundledSnapshots
+        .flatMap((s) => s.weekends)
         .map((weekend) => weekend.circuit)
         .filter((circuit) => localisedCircuit(circuit.id) === null)
         .map((circuit) => `${circuit.id} (${circuit.name})`);
@@ -39,7 +42,8 @@ describe('中英對照表', () => {
     });
 
     it('涵蓋全部大獎賽名稱', () => {
-      const missing = bundledSnapshot.weekends
+      const missing = bundledSnapshots
+        .flatMap((s) => s.weekends)
         .map((weekend) => weekend.name)
         .filter((raceName) => localisedRaceWeekend(raceName) === null);
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildFixtureSnapshot, fixtureInput } from './__fixtures__/buildFixtureSnapshot.ts';
 import type { RaceResult } from '../domain/types.ts';
 import {
+  fetchCurrentRaces,
   markUnknownGrids,
   normaliseSeason,
   pitLaneStartsFromEntries,
@@ -464,5 +465,45 @@ describe('維修道起跑 —— Jolpica 把它排在正規格位之後，只能
   it('可由上一份快照還原，供旗標抓取失敗時沿用', () => {
     const carried = normaliseSeason({ ...input, pitLaneStarts: pitLaneStartsFromSnapshot(snapshot) });
     expect(carried).toEqual(snapshot);
+  });
+});
+
+describe('fetchCurrentRaces —— `/current/` 只看日曆，元旦就跳到新球季，賽程卻可能還沒公布', () => {
+  const published = fixtureInput().races;
+  const seasonOf = (season: string, Races = published.MRData.RaceTable.Races): RawRacesResponse => ({
+    MRData: { RaceTable: { season, Races } },
+  });
+
+  /** 假的 Jolpica：依 `current` 或年份回應，並記下問過哪些。 */
+  const jolpica = (responses: Record<string, RawRacesResponse>) => {
+    const asked: string[] = [];
+    const fetchRaces = async (season: string): Promise<RawRacesResponse> => {
+      asked.push(season);
+      return responses[season]!;
+    };
+    return { asked, fetchRaces };
+  };
+
+  it('新球季還沒有賽程（合法的 200 加 0 站）時，改用前一季', async () => {
+    const { asked, fetchRaces } = jolpica({ current: seasonOf('2027', []), '2026': published });
+    expect(await fetchCurrentRaces(fetchRaces)).toEqual({ season: '2026', races: published });
+    expect(asked).toEqual(['current', '2026']);
+  });
+
+  it('新球季一有賽程就用它，不再問前一季', async () => {
+    const next = seasonOf('2027');
+    const { asked, fetchRaces } = jolpica({ current: next, '2026': published });
+    expect(await fetchCurrentRaces(fetchRaces)).toEqual({ season: '2027', races: next });
+    expect(asked).toEqual(['current']);
+  });
+
+  it('連前一季都沒有賽程是來源異常：丟出錯誤，讓抓取端沿用既有快照', async () => {
+    const { fetchRaces } = jolpica({ current: seasonOf('2027', []), '2026': seasonOf('2026', []) });
+    await expect(fetchCurrentRaces(fetchRaces)).rejects.toThrow(/沒有賽程/);
+  });
+
+  it('球季會成為後續請求的網址與快照檔名，不合法就拒絕', async () => {
+    const { fetchRaces } = jolpica({ current: seasonOf('../../evil') });
+    await expect(fetchCurrentRaces(fetchRaces)).rejects.toThrow(/球季格式不合法/);
   });
 });

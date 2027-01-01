@@ -1,24 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { bundledSnapshot } from './snapshot.ts';
+import { bundledSnapshots } from './snapshot.ts';
 import { circuitOutlineFor } from './circuits.ts';
 import { circuitInfoFor } from './circuitInfo.ts';
 import { projectOutline } from '../domain/trackGeometry.ts';
 
-const seasonCircuits = [...new Set(bundledSnapshot.weekends.map((w) => w.circuit.id))];
+const circuitIds = [...new Set(bundledSnapshots.flatMap((s) => s.weekends).map((w) => w.circuit.id))];
 
-describe('賽道資料涵蓋率 —— 本季每條賽道都要有外框與手工資料', () => {
+describe('賽道資料涵蓋率 —— 每條賽道都要有外框與手工資料', () => {
   it('每條賽道都有 vendor 進來的外框', () => {
-    const missing = seasonCircuits.filter((id) => circuitOutlineFor(id) === null);
+    const missing = circuitIds.filter((id) => circuitOutlineFor(id) === null);
     expect(missing).toEqual([]);
   });
 
   it('每條賽道都有彎道數與圈數', () => {
-    const missing = seasonCircuits.filter((id) => circuitInfoFor(id) === null);
+    const missing = circuitIds.filter((id) => circuitInfoFor(id) === null);
     expect(missing).toEqual([]);
   });
 
   it('每條外框都能投影成有效的 SVG path', () => {
-    for (const id of seasonCircuits) {
+    for (const id of circuitIds) {
       const outline = circuitOutlineFor(id)!;
       const track = projectOutline(outline.coordinates);
       expect(track, id).not.toBeNull();
@@ -29,7 +29,7 @@ describe('賽道資料涵蓋率 —— 本季每條賽道都要有外框與手�
   });
 
   it('F1 賽道都是閉合環 —— 每條 path 都以 Z 結尾', () => {
-    const open = seasonCircuits.filter(
+    const open = circuitIds.filter(
       (id) => !projectOutline(circuitOutlineFor(id)!.coordinates)!.d.endsWith('Z'),
     );
     expect(open).toEqual([]);
