@@ -38,7 +38,7 @@ npm run preview       # 用靜態伺服器檢視 dist/
 
 沿用的是**上一次部署的輸出**，以 Actions 快取接續（見 [ADR-0001](docs/adr/0001-hybrid-snapshot-data-strategy.md)）。OpenF1 在直播期間會封鎖所有未認證請求，賽季中約每 13 次部署就有一次碰上，這時車隊代表色、車手照片與練習賽結果維持上一次的樣子。
 
-抓到的資料**不會** commit 回 repo；只有「一季結束的最終狀態」與「新公布的下一季賽程」會在通過檢查後封存 commit 一次（見 [ADR-0004](docs/adr/0004-auto-rolling-season-with-archive.md)）。
+抓到的資料**不會** commit 回 repo；只有「一季結束的最終狀態」與「新公布的下一季賽程」會在通過檢查後封存 commit 一次；另外，repo 連續 30 天沒有 commit 時也會封存一次，避免 GitHub 因為沒有活動而停用排程（見 [ADR-0004](docs/adr/0004-auto-rolling-season-with-archive.md)）。
 
 ### 資料來源
 

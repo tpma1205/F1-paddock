@@ -13,10 +13,11 @@
 # 四條規則（docs/adr/0001、0004）：
 # - 抓取失敗沿用既有快照繼續建置，第三方服務的故障不該讓部署紅字
 # - 「既有快照」是上一次部署的輸出，以 Actions 快取接續。每次 run 都從 repo 重新
-#   checkout，不接續的話只剩封存的版本 —— 賽季中那份只有賽程，一沿用就退回開季前
-# - 抓到的資料不 commit 回 repo；只有「一季結束的最終狀態」與「新公布的下一季」
-#   會被封存 commit 一次（scripts/archive-snapshots.ts 決定），而且要先通過下一條的
-#   第二段測試
+#   checkout，不接續的話只剩封存的版本 —— 賽季中那份可能只有賽程，一沿用就退回開季前
+# - 抓到的資料不 commit 回 repo；只有「一季結束的最終狀態」、「新公布的下一季」與
+#   「repo 已 30 天沒有 commit」時會封存 commit 一次（scripts/archive-snapshots.ts
+#   決定），而且要先通過下一條的第二段測試。最後一種是因為 GitHub 會停用公開 repo
+#   60 天沒有活動的排程
 # - 測試分兩段：抓取「前」對 repo 內的快照跑，失敗＝程式壞了，擋部署；抓取「後」
 #   對新資料再跑一次，失敗＝新資料有東西要人工補（典型是新車手缺中文譯名），
 #   照常部署（畫面會降級顯示英文），但 data-check job 會讓整個 run 紅字寄信提醒。
@@ -92,7 +93,7 @@ jobs:
       # 只封存通過上面檢查的資料。commit 進 repo 的快照會變成下一次 run 開頭那段測試的對象，
       # 封存了過不了的資料，之後每次部署都會死在第一步、再也走不到抓取，不會自己好
       # （2027-01-01 實際發生）。
-      - name: 封存已結束的球季（若有）
+      - name: 封存快照（若需要）
         if: steps.data-check.outcome == 'success'
         run: |
           FILES=$(node scripts/archive-snapshots.ts)
@@ -104,7 +105,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           echo "$FILES" | xargs git add
-          git commit -m "封存快照 [skip ci]" -m "由 Deploy workflow 自動 commit：該季已結束，或新一季賽程首次出現。"
+          git commit -m "封存快照 [skip ci]" -m "由 Deploy workflow 自動 commit：該季已結束、新一季賽程首次出現，或 repo 已 30 天沒有 commit（docs/adr/0004）。"
           git push
 
       - name: 建置（含型別檢查與路由預產生）
