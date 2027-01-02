@@ -6,7 +6,8 @@
  * 1. **球季由 `/current/` 決定，絕不寫死年份** —— 跨年時它自行指向新球季；新球季還沒有
  *    賽程時退回前一季（fetchCurrentRaces）。
  * 2. **抓取失敗時沿用既有 Snapshot** —— Jolpica 由志工營運，暫時失效是可預期的，
- *    不該讓第三方服務的故障變成部署失敗。
+ *    不該讓第三方服務的故障變成部署失敗。「既有」是指磁碟上的檔案：在 CI 裡是上一次
+ *    部署的輸出，由 deploy.yml 用 Actions 快取接續過來。
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
@@ -15,6 +16,7 @@ import {
   fetchCurrentRaces,
   normaliseSeason,
   normaliseTimedResults,
+  openF1DriversFromSnapshot,
   pitLaneStartsFromEntries,
   pitLaneStartsFromSnapshot,
   type Debuts,
@@ -31,6 +33,7 @@ import {
 import {
   TIMED_KINDS,
   carryForwardTimedResults,
+  isSettled,
   isSettledWithoutResult,
   matchOpenF1Session,
   mergeOpenF1Drivers,
@@ -40,7 +43,7 @@ import {
   type RawOpenF1Session,
   type RawOpenF1SessionResult,
 } from '../src/data/openf1.ts';
-import { endOf } from '../src/domain/season.ts';
+import { endOf, latestWithStandings } from '../src/domain/season.ts';
 import { timedKey, type Snapshot, type TimedResults } from '../src/domain/types.ts';
 
 const API = 'https://api.jolpi.ca/ergast/f1';
@@ -170,47 +173,18 @@ const fetchUpcomingSeason = async (currentSeason: string): Promise<void> => {
   }
 };
 
-/** 目前磁碟上最新的一份快照；沒有則為 null。 */
-const loadExistingSnapshot = (): Snapshot | null => {
-  if (!existsSync(OUTPUT_DIR)) return null;
-  const newest = readdirSync(OUTPUT_DIR)
-    .filter((name) => /^\d{4}\.json$/.test(name))
-    .sort()
-    .at(-1);
-  if (!newest) return null;
-  return JSON.parse(readFileSync(join(OUTPUT_DIR, newest), 'utf8')) as Snapshot;
-};
+/** 目前磁碟上的所有快照。 */
+const loadExistingSnapshots = (): Snapshot[] =>
+  existsSync(OUTPUT_DIR)
+    ? readdirSync(OUTPUT_DIR)
+        .filter((name) => /^\d{4}\.json$/.test(name))
+        .map((name) => JSON.parse(readFileSync(join(OUTPUT_DIR, name), 'utf8')) as Snapshot)
+    : [];
 
 const loadExistingTimedResults = (season: string): TimedResults | null => {
   const path = pathForSeason(season, TIMED_DIR);
   return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as TimedResults) : null;
 };
-
-/**
- * 從上一份快照還原出「等價於 OpenF1 回應」的車手清單。
- *
- * OpenF1 在**直播期間會封鎖所有未認證請求，連歷史資料也擋**（實測 401：
- * "Live F1 session in progress. Global API access (including past sessions)
- * is restricted to authenticated users until the session ends."）。
- * 若此時抓取，顏色與照片會全部消失，而它們一週內幾乎不會變 —— 沿用上一份
- * 遠好過清空。合成的形狀與 OpenF1 原始回應一致，normalise 不需知道差別。
- */
-const carryForwardOpenF1 = (previous: Snapshot): RawOpenF1Driver[] =>
-  previous.driverStandings.flatMap((standing) => {
-    const { driver } = standing;
-    const team = standing.teams.at(-1);
-    if (!driver.code) return [];
-    return [
-      {
-        driver_number: Number(driver.permanentNumber ?? 0),
-        name_acronym: driver.code,
-        full_name: `${driver.givenName} ${driver.familyName}`,
-        team_name: team?.name ?? '',
-        team_colour: team?.colour ? team.colour.replace(/^#/, '') : null,
-        headshot_url: driver.headshotUrl,
-      },
-    ];
-  });
 
 /**
  * OpenF1 只補充顏色與照片，**它失效不該阻止快照產出**。失敗時優先沿用
@@ -221,23 +195,26 @@ const carryForwardOpenF1 = (previous: Snapshot): RawOpenF1Driver[] =>
  */
 const getOpenF1Drivers = async (
   previous: Snapshot | null,
-  seasonCodes: ReadonlyArray<string | null | undefined>,
+  driverStandings: RawDriverStandingsResponse,
 ): Promise<RawOpenF1Driver[]> => {
+  const carried = previous ? openF1DriversFromSnapshot(previous, driverStandings) : [];
   let latest: RawOpenF1Driver[];
   try {
     latest = await getJson<RawOpenF1Driver[]>(OPENF1_DRIVERS);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (previous) {
-      const carried = carryForwardOpenF1(previous);
-      console.warn(`⚠ OpenF1 抓取失敗（${message}），沿用上一份快照的代表色與照片（${carried.length} 位車手）。`);
-      return carried;
-    }
-    console.warn(`⚠ OpenF1 抓取失敗（${message}）且無上一份快照，本次快照將沒有代表色與車手照片。`);
-    return [];
+    console.warn(
+      previous
+        ? `⚠ OpenF1 抓取失敗（${message}），沿用 ${previous.season} 快照的代表色與照片（${carried.length} 位車手）。`
+        : `⚠ OpenF1 抓取失敗（${message}）且無上一份快照，本次快照將沒有代表色與車手照片。`,
+    );
+    return carried;
   }
 
-  const known = mergeOpenF1Drivers(latest, previous ? carryForwardOpenF1(previous) : []);
+  const known = mergeOpenF1Drivers(latest, carried);
+  const seasonCodes = (driverStandings.MRData.StandingsTable.StandingsLists[0]?.DriverStandings ?? []).map(
+    ({ Driver }) => Driver.code,
+  );
   const looked: RawOpenF1Driver[] = [];
   for (const code of codesMissingHeadshot(seasonCodes, known)) {
     await sleep(OPENF1_PAUSE_MS);
@@ -258,7 +235,7 @@ const getOpenF1Drivers = async (
 /**
  * 由 OpenF1 抓沒有 Jolpica 來源的場次 Result（FP1–FP3、衝刺排位）。
  *
- * 只抓**已結束且上一份 sidecar 裡還沒有**的場次 —— 名次表定案後不會變，每週
+ * 只抓**已結束，且上一份 sidecar 裡還沒有或尚未定案**的場次（isSettled）—— 每次
  * 重抓全季是浪費；上一份有的直接沿用（carryForwardTimedResults）。任何一步
  * 失敗都只是少了那些場次，不影響快照產出。
  */
@@ -284,7 +261,7 @@ const getOpenF1Sessions = async (
   for (const weekend of weekends) {
     for (const session of weekend.sessions) {
       if (!TIMED_KINDS.has(session.kind) || endOf(session) > nowMs) continue;
-      if (previous?.[timedKey(weekend.round, session.kind)]) continue; // 上一份已有，沿用
+      if (previous?.[timedKey(weekend.round, session.kind)] && isSettled(endOf(session), nowMs)) continue; // 沿用
 
       const key = matchOpenF1Session(session, sessions);
       if (key === null) continue;
@@ -402,11 +379,8 @@ const main = async (): Promise<void> => {
     const teamStandings = await getJson<RawTeamStandingsResponse>(
       `${API}/${season}/constructorstandings/?format=json&limit=30`,
     );
-    const previous = loadExistingSnapshot();
-    const seasonCodes = (driverStandings.MRData.StandingsTable.StandingsLists[0]?.DriverStandings ?? []).map(
-      ({ Driver }) => Driver.code,
-    );
-    const openF1Drivers = await getOpenF1Drivers(previous, seasonCodes);
+    const previous = latestWithStandings(loadExistingSnapshots());
+    const openF1Drivers = await getOpenF1Drivers(previous, driverStandings);
     const debuts = await getDebuts(driverStandings, previous);
 
     // 整季賽果／衝刺賽／排位賽分頁抓取：Jolpica 把 limit 上限鎖在 100，一站

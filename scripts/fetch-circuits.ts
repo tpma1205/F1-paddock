@@ -15,6 +15,15 @@ import { CIRCUIT_INFO } from '../src/data/circuitInfo.ts';
 const SOURCE = 'https://raw.githubusercontent.com/bacinger/f1-circuits/master/circuits';
 const OUTPUT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data', 'circuits');
 
+/**
+ * 來源標錯的海拔（公尺），改用 SRTM 高程沿賽道外框取樣的中位數。
+ * 寫在這裡而不是直接改輸出檔，重新下載時才不會被蓋回去。
+ */
+const ALTITUDE_FIXES: Record<string, number> = {
+  bahrain: 16, // 來源為 -16，正負號寫反；沿線實為 6–28
+  portimao: 110, // 來源為 44；沿線實為 94–127
+};
+
 interface RawFeatureCollection {
   features: Array<{
     properties: { Name?: string; Location?: string; length?: number; altitude?: number };
@@ -63,7 +72,7 @@ const main = async (): Promise<void> => {
         name: feature.properties.Name ?? circuitId,
         coordinates: feature.geometry.coordinates.map(([lon, lat]) => [lon, lat]),
         lengthMetres: feature.properties.length ?? null,
-        altitudeMetres: feature.properties.altitude ?? null,
+        altitudeMetres: ALTITUDE_FIXES[circuitId] ?? feature.properties.altitude ?? null,
       };
 
       writeFileSync(join(OUTPUT_DIR, `${circuitId}.json`), `${JSON.stringify(outline)}\n`, 'utf8');

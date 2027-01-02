@@ -65,7 +65,7 @@ const fallbackDriver = (id: string): DriverRef => ({
 
 const fallbackTeam = (id: string): TeamRef => ({ id, name: id, nationality: '', colour: null });
 
-import { endOf, seasonFinished } from './season.ts';
+import { endOf, hasStandings, seasonFinished } from './season.ts';
 import { formatGapMs, formatLapMs, formatRaceTimeMs } from './laptime.ts';
 
 const statusOf = (session: Session, nowMs: number): SessionStatus => {
@@ -443,8 +443,6 @@ const buildHighlights = (snapshot: Snapshot, refs: RefIndex): SeasonHighlights =
     mostRetirements: topOf(retirements, refs, teamOf),
   };
 };
-
-const hasStandings = (snapshot: Snapshot): boolean => snapshot.driverStandings.length > 0;
 
 /**
  * 從所有球季的快照中決定「賽程用哪一季、積分用哪一季」。

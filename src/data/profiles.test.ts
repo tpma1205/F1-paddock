@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bundledSnapshots } from './snapshot.ts';
 import { CIRCUIT_PROFILES, DRIVER_PROFILES, TEAM_PROFILES } from './profiles.ts';
+import { CIRCUIT_INFO } from './circuitInfo.ts';
 import { DRIVER_NAMES, TEAM_NAMES } from './localisation.ts';
 
 // 看所有球季，不能只看最新一季：下一季剛公布時只有賽程，沒有車隊與車手；
@@ -21,7 +22,8 @@ describe('Profile 資料表', () => {
     // 車手另認譯名表：repo 內的快照可能比線上資料舊，季中新登場的代打車手只在
     // 新抓的資料裡；譯名表是人工維護的車手名冊，鍵打錯一樣會被抓到。
     expect(Object.keys(DRIVER_PROFILES).filter((id) => !driverIds.has(id) && !(id in DRIVER_NAMES))).toEqual([]);
-    expect(Object.keys(CIRCUIT_PROFILES).filter((id) => !circuitIds.has(id))).toEqual([]);
+    // 賽道另認手工資料表：新賽道要趕在賽程公布前補好，這時還沒有任何快照提到它。
+    expect(Object.keys(CIRCUIT_PROFILES).filter((id) => !circuitIds.has(id) && !(id in CIRCUIT_INFO))).toEqual([]);
   });
 
   it('缺 Profile 的實體列出清單（警告，不失敗）', () => {

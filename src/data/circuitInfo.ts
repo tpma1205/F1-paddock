@@ -61,6 +61,10 @@ export const CIRCUIT_INFO: Record<string, CircuitInfo> = {
   vegas: info('us-2023', 17, 50, record('1:34.876', 'Lando Norris', 2024)),
   losail: info('qa-2004', 16, 57, record('1:22.384', 'Lando Norris', 2024)),
   yas_marina: info('ae-2009', 16, 58, record('1:25.637', 'Kevin Magnussen', 2024)),
+  bahrain: info('bh-2002', 15, 57, record('1:31.447', 'Pedro de la Rosa', 2005)),
+  jeddah: info('sa-2021', 27, 50, record('1:30.734', 'Lewis Hamilton', 2021)),
+  portimao: info('pt-2008', 15, 66, record('1:18.750', 'Lewis Hamilton', 2020)),
+  istanbul: info('tr-2005', 14, 58, record('1:24.770', 'Juan Pablo Montoya', 2005)),
 };
 
 export const circuitInfoFor = (circuitId: string): CircuitInfo | null =>
