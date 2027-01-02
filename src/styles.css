@@ -1402,6 +1402,14 @@ body {
   touch-action: pinch-zoom;
 }
 
+/*
+ * 狹長的賽道（吉達、蒙特婁）撐滿寬度會高達好幾個畫面。限高讓整條賽道與起跑點在一個
+ * 畫面內看完，要看細節用放大檢視。
+ */
+.circuit-detail__zoom .track-map svg {
+  max-height: 80svh;
+}
+
 .circuit-detail__zoom:focus-visible {
   outline: 2px solid var(--f1-red);
   outline-offset: 2px;
